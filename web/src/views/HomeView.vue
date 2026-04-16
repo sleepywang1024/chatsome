@@ -296,11 +296,6 @@ async function handleAsk(): Promise<void> {
     await scrollToBottom()
   } catch (error: any) {
     console.error('Ask question error:', error)
-    // Improved logging to debug timeout issues
-    console.log('Error Code:', error.code)
-    console.log('Error Message:', error.message)
-    console.log('Error Response:', error.response)
-
     if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
       ElMessage.warning('请求超时，后端处理时间较长，请稍后重试或检查后端配置')
     } else if (error.response) {
