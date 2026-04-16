@@ -90,7 +90,7 @@ import { onMounted, ref, nextTick, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Loading, Plus, Expand, Fold } from '@element-plus/icons-vue'
 import { marked } from 'marked'
-import { getChatList, getChatMessages, askQuestion, type Chat, type ChatMessage } from '@/api/chat'
+import { getChatList, getChatMessages, askQuestion, createChat, deleteChat, updateChatTitle, type Chat, type ChatMessage } from '@/api/chat'
 
 // 消息类型定义
 interface Message {
@@ -99,9 +99,7 @@ interface Message {
 }
 
 // 聊天列表
-const chats = ref<Chat[]>([
-  { id: 1, title: '默认对话' } // 默认一个聊天
-])
+const chats = ref<Chat[]>([])
 
 // 消息列表
 const messages = ref<Message[]>([])
@@ -124,7 +122,8 @@ const activeChatId = ref<number>(1)
 // 侧边栏折叠状态
 const isSidebarCollapsed = ref<boolean>(false)
 
-const CHAT_ID = 1 // 注意：后续可能需要根据 activeChatId 动态变化，这里暂时保持兼容，实际应替换为 activeChatId
+const user_id = 1 // 模拟用户 ID，实际应用中应从认证系统获取
+
 
 // ─────────────────────────────────────────
 // 工具函数
@@ -171,36 +170,28 @@ function toggleSidebar(): void {
  * 创建新聊天
  */
 function createNewChat(): void {
-  const newId = Date.now() // 简单生成 ID
-  const newChat: Chat = {
-    id: newId,
-    title: `新对话 ${chats.value.length + 1}`
-  }
-  chats.value.unshift(newChat)
-  switchChat(newId)
+  activeChatId.value = -1 // 设置一个特殊值表示新聊天
+  messages.value = [] // 清空消息，准备新对话
 }
 
 /**
  * 切换聊天
  */
-async function switchChat(id: number): Promise<void> {
-  if (activeChatId.value === id) return
+async function switchChat(chatId: number): Promise<void> {
+  if (activeChatId.value === chatId) return
 
-  activeChatId.value = id
+  activeChatId.value = chatId
   messages.value = [] // 清空当前消息
-  await loadHistoryForChat(id)
+  await loadHistoryForChat(chatId)
 }
 
 /**
  * 加载指定聊天的历史记录
  */
-async function loadHistoryForChat(id: number): Promise<void> {
+async function loadHistoryForChat(chatId: number): Promise<void> {
   historyLoading.value = true
   try {
-    // 注意：这里假设后端 API 支持通过 ID 获取特定聊天历史
-    // 如果后端目前只支持固定的 CHAT_ID=1，这里可能需要调整 API 调用方式
-    // 为了演示，我们暂时复用 getChatHistory，但传入当前的 activeChatId
-    const res = await getChatMessages(id)
+    const res = await getChatMessages(chatId)
     messages.value = convertHistoryToMessages(res.data)
     await scrollToBottom()
   } catch {
@@ -220,18 +211,14 @@ function handleChatCommand(command: string, chatId: number): void {
       cancelButtonText: '取消',
       type: 'warning'
     }).then(() => {
-      chats.value = chats.value.filter(c => c.id !== chatId)
       if (activeChatId.value === chatId) {
-        // 如果删除的是当前聊天，切换到第一个可用的聊天，或者清空
-        if (chats.value.length > 0) {
-          switchChat(chats.value[0].id)
-        } else {
-          messages.value = []
-          activeChatId.value = -1
-        }
+        messages.value = []
+        activeChatId.value = -1
       }
-      ElMessage.success('删除成功')
+      chats.value = chats.value.filter(c => c.id !== chatId)
+      deleteChat(chatId)
     }).catch(() => { })
+
   } else if (command === 'rename') {
     const chat = chats.value.find(c => c.id === chatId)
     if (chat) {
@@ -242,6 +229,7 @@ function handleChatCommand(command: string, chatId: number): void {
       }).then(({ value }) => {
         if (value) {
           chat.title = value
+          updateChatTitle(chatId, value)
           ElMessage.success('重命名成功')
         }
       }).catch(() => { })
@@ -254,7 +242,7 @@ function handleChatCommand(command: string, chatId: number): void {
  * onMounted 相当于"页面打开时自动执行"
  */
 onMounted(async () => {
-  const list = await getChatList(1)
+  const list = await getChatList(user_id)
   chats.value = list.data
 
   if (chats.value.length > 0) {
@@ -270,10 +258,26 @@ async function handleAsk(): Promise<void> {
   const q = question.value.trim()
   if (!q) return
 
+  if (activeChatId.value === -1) {
+    // 如果是新聊天，先创建一个聊天记录
+    try {
+      const title = q.substring(0, 10) + (q.length > 10 ? '...' : '')
+      const res = await createChat(title, user_id)
+      const newChat = res.data
+      chats.value.unshift(newChat) // 把新聊天放到列表顶部
+      activeChatId.value = newChat.id // 切换到新聊天
+    } catch (error) {
+      console.error('Create chat error:', error)
+      ElMessage.error('创建新对话失败，请稍后重试')
+      return
+    }
+  }
+
   // 添加用户消息
   messages.value.push({ role: 'user', content: q })
   question.value = ''
   loading.value = true
+
 
   await scrollToBottom()
 
@@ -282,17 +286,8 @@ async function handleAsk(): Promise<void> {
     const res = await askQuestion(q, activeChatId.value)
     messages.value.push({ role: 'ai', content: res.data.answer })
 
-    // 如果是新聊天的第一条消息，可以更新聊天标题为问题摘要（可选优化）
-    if (messages.value.length === 2 && chats.value.find(c => c.id === activeChatId.value)?.title.startsWith('新对话')) {
-      const currentChat = chats.value.find(c => c.id === activeChatId.value)
-      if (currentChat) {
-        currentChat.title = q.substring(0, 10) + (q.length > 10 ? '...' : '')
-      }
-    }
-
     //在chats中定位activeChatId.value对应的聊天，并把它移动到列表的开头（顶部）
     const activeChatIndex = chats.value.findIndex(c => c.id === activeChatId.value)
-    console.error('Active Chat Index:', activeChatIndex) // 调试日志，查看activeChatId在chats中的位置
     if (activeChatIndex > 0) {
       const [activeChat] = chats.value.splice(activeChatIndex, 1)
       chats.value.unshift(activeChat)

@@ -41,5 +41,20 @@ export interface Chat {
 }
 
 export function getChatList(userId: number) {
-  return http.get<Chat[]>(`/api/chats_of_user/${userId}`)
+  return http.get<Chat[]>(`/api/chat/user/${userId}`)
+}
+
+export function createChat(title: string, user_id: number) {
+  return http.post<Chat>('/api/chat/create', {
+    title,
+    user_id,
+  })
+}
+
+export function deleteChat(chat_id: number) {
+  return http.post<Chat>(`/api/chat/delete/${chat_id}`, {})
+}
+
+export function updateChatTitle(chat_id: number, title: string) {
+  return http.post<Chat>(`/api/chat/update/title`, { chat_id, title })
 }
