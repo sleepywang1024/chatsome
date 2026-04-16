@@ -1,0 +1,8 @@
+#核心依赖库
+langchain
+sqlmodel==-0.0.38
+fastapi
+uvicorn[standard]
+pytest
+
+#其它依赖库

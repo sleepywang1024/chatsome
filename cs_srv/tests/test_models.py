@@ -1,0 +1,152 @@
+import pytest
+from pydantic import ValidationError
+from sqlmodel import Session
+from sqlalchemy import select
+
+from app.database import db_engine, load_chats_of_user, update_chat_by_message, create_chat, delete_chat_logically
+from app.models import *
+
+def test_user_session_cache():
+    with Session(db_engine) as session:
+        user = User(name="Test", email="test@example.com")
+
+        assert user.id is None
+        session.add(user)  # 此时只是将对象标记为"待插入"
+        assert user.id is None
+
+        # 此时执行查询，可以看到未提交的数据
+        result = session.exec(select(User).where(User.email == "test@example.com")).first()
+        assert user.id is not None
+
+        session.rollback()  # 此时才真正执行 INSERT 语句
+
+def test_field_max_length():
+    #donot raise ValidationError
+    u = UserBase(name="Test short" , email="")
+
+    with pytest.raises(ValidationError) as exc_info:
+        u = UserBase(name="Test"*10, email="")
+    assert "String should have at most 32 characters" in str(exc_info.value)
+
+    #donot raise ValidationError because of database User
+    u = User(name="Test" * 10, email="")
+
+def test_insert_update_delete_user():
+    with(Session(db_engine)) as session:
+        """测试更新用户"""
+        # 首先创建一个用户
+        new_user = User(name="Bob", email="bob@example.com")
+        session.add(new_user)
+        session.commit()
+        session.refresh(new_user)
+
+        # 确保我们使用同一个 session 中的对象进行更新
+        # 不要重新查询，直接使用 new_user
+        new_user.name = "Updated Bob"
+        new_user.email = "updated_bob@example.com"
+
+        # 由于对象已经在 session 中，不需要再次 add
+        session.commit()
+        session.refresh(new_user)
+
+        # 验证更新后的值
+        assert new_user.name == "Updated Bob"
+        assert new_user.email == "updated_bob@example.com"
+
+        # 删除操作 - 使用 new_user 对象（它仍然是 session 中的持久化对象）
+        session.delete(new_user)
+        session.commit()
+
+        # 验证删除
+        deleted_user = session.exec(select(User).where(User.id == new_user.id)).first()
+        assert deleted_user is None
+
+
+def test_insert_update_delete_user2():
+    with(Session(db_engine)) as session:
+        """测试更新用户"""
+        # 首先创建一个用户
+        new_user = User(name="Bob", email="bob@example.com")
+        session.add(new_user)
+        session.commit()
+        session.refresh(new_user)
+
+        #get后修改更符合业务场景
+        new_user = session.get(User, new_user.id)
+        new_user.name = "Updated Bob"
+        new_user.email = "updated_bob@example.com"
+
+        # 由于对象已经在 session 中，不需要再次 add
+        session.commit()
+        session.refresh(new_user)
+
+        # 验证更新后的值
+        assert new_user.name == "Updated Bob"
+        assert new_user.email == "updated_bob@example.com"
+
+        #get后删除更符合业务场景
+        new_user = session.get(User, new_user.id)
+        # 删除操作 - 使用 new_user 对象（它仍然是 session 中的持久化对象）
+        session.delete(new_user)
+        session.commit()
+
+        # 验证删除
+        deleted_user = session.exec(select(User).where(User.id == new_user.id)).first()
+        assert deleted_user is None
+
+def test_insert_delete_chat_message():
+    with(Session(db_engine)) as session:
+        msg = ChatMessage(chat_id=0, content="hello llm", source=MessageSource.human)
+        session.add(msg)
+        session.commit()
+        session.refresh(msg)
+        assert msg.id is not None
+
+        # get后删除更符合业务场景
+        msg = session.get(ChatMessage, msg.id)
+        # 删除操作 - 使用 new_user 对象（它仍然是 session 中的持久化对象）
+        session.delete(msg)
+        session.commit()
+
+        # 验证删除
+        msg = session.exec(select(User).where(ChatMessage.id == msg.id)).first()
+        assert msg is None
+
+def test_query_chat_message():
+    chat_id = 1
+    with(Session(db_engine)) as session:
+        statement = (
+            select(ChatMessage)
+            .where(ChatMessage.chat_id == chat_id)
+            .order_by(ChatMessage.created_at.desc())
+        )
+
+        results = session.exec(statement).scalars().all()
+        assert results
+        assert len(results)==0 or not isinstance(results[0], tuple)
+        print(f"\n result is :{results}")
+        return results
+
+def test_chats_of_user():
+    results = load_chats_of_user(1)
+    assert len(results)==0 or not isinstance(results[0], tuple)
+    return results
+
+def test_create_delete_update_chat():
+    chat = create_chat(title="new chat title",user_id=1)
+    assert chat.id > 0
+
+    ret = update_chat_by_message(1, 2)
+    assert ret == 1
+
+    delete_chat_logically(chat.id)
+
+    with(Session(db_engine)) as session:
+        chat = session.get(Chat, chat.id)
+        session.delete(chat)
+        session.commit()
+
+    ret = update_chat_by_message(chat.id, 2)
+    assert ret == 0
+
+
