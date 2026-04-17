@@ -68,8 +68,8 @@
       <!-- 输入区域 -->
       <div class="input-area">
         <el-input v-model="question" placeholder="请输入你的问题..." :disabled="loading || historyLoading"
-          @keyup.enter="handleAsk" size="large" clearable type="textarea" :rows="2" resize="none" />
-        <el-button type="primary" size="large" :loading="loading" @click="handleAsk"
+          @keyup.enter="handleAskOnStream" size="large" clearable type="textarea" :rows="2" resize="none" />
+        <el-button type="primary" size="large" :loading="loading" @click="handleAskOnStream"
           :disabled="!question.trim() || historyLoading">
           {{ loading ? '思考中...' : '发送' }}
         </el-button>
@@ -253,7 +253,7 @@ onMounted(async () => {
   }
 })
 
-// 发送问题
+// 发送问题 (原有非流式版本，保留以防万一，但建议后续统一)
 async function handleAsk(): Promise<void> {
   const q = question.value.trim()
   if (!q) return
@@ -313,6 +313,135 @@ async function handleAsk(): Promise<void> {
   }
 
 
+}
+
+/**
+ * 流式发送问题 (SSE)
+ * 使用 fetch API 处理 Server-Sent Events
+ */
+async function handleAskOnStream(): Promise<void> {
+  const q = question.value.trim()
+  if (!q) return
+
+  let currentChatId = activeChatId.value
+
+  // 1. 如果是新聊天，先创建聊天记录
+  if (currentChatId === -1) {
+    try {
+      const title = q.substring(0, 10) + (q.length > 10 ? '...' : '')
+      const res = await createChat(title, user_id)
+      const newChat = res.data
+      chats.value.unshift(newChat)
+      currentChatId = newChat.id
+      activeChatId.value = newChat.id
+    } catch (error) {
+      console.error('Create chat error:', error)
+      ElMessage.error('创建新对话失败，请稍后重试')
+      return
+    }
+  }
+
+  // 2. 添加用户消息到界面
+  messages.value.push({ role: 'user', content: q })
+  question.value = ''
+  loading.value = true
+
+  // 3. 预添加一个空的 AI 消息，用于后续流式填充
+  const aiMessageIndex = messages.value.length
+  messages.value.push({ role: 'ai', content: '' })
+
+  await scrollToBottom()
+
+  try {
+    // 假设后端流式接口地址，请根据实际情况修改 URL
+    // 如果后端接口在同一域名下，可以使用相对路径，例如 '/api/chat/stream'
+    // 如果需要携带 Token，请在 headers 中添加
+    const response = await fetch('/api/chat/stream', { // <--- 请确认此处的后端流式接口地址
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        // 'Authorization': 'Bearer YOUR_TOKEN' // 如果需要认证
+      },
+      body: JSON.stringify({
+        question: q,
+        chat_id: currentChatId,
+        user_id: user_id
+      })
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`)
+    }
+
+    if (!response.body) {
+      throw new Error('Response body is null')
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder('utf-8')
+    let done = false
+    let accumulatedContent = ''
+
+    while (!done) {
+      const { value, done: readerDone } = await reader.read()
+      done = readerDone
+
+      if (value) {
+        const chunk = decoder.decode(value, { stream: true })
+        console.debug('Received chunk:', chunk)
+        // 解析 SSE 格式数据
+        // 通常 SSE 格式为: data: {"content": "..."}\n\n
+        // 这里需要根据后端实际返回的格式进行解析
+        const lines = chunk.split('\n')
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const jsonStr = line.slice(6) // 去掉 'data: '
+            if (jsonStr === '[DONE]') {
+              done = true
+              break
+            }
+            try {
+              const data = JSON.parse(jsonStr)
+              // 假设后端返回的结构是 { content: '...' } 或者 { delta: '...' }
+              // 请根据后端实际返回字段调整
+              const contentPiece = data.content || data.delta || data.answer || ''
+              if (contentPiece) {
+                accumulatedContent += contentPiece
+                // 实时更新最后一条 AI 消息
+                messages.value[aiMessageIndex].content = accumulatedContent
+                await scrollToBottom()
+              }
+            } catch (e) {
+              console.warn('Failed to parse SSE chunk', e)
+            }
+          }
+        }
+      }
+    }
+
+    // 4. 流式结束后，更新聊天列表顺序（如果有必要）
+    const activeChatIndex = chats.value.findIndex(c => c.id === currentChatId)
+    if (activeChatIndex > 0) {
+      const [activeChat] = chats.value.splice(activeChatIndex, 1)
+      chats.value.unshift(activeChat)
+    }
+
+  } catch (error: any) {
+    console.error('Stream ask error:', error)
+    // 如果出错，移除那个空白的 AI 消息或者显示错误
+    if (messages.value[aiMessageIndex]?.content === '') {
+      messages.value[aiMessageIndex].content = '抱歉，连接中断或发生错误。'
+    }
+
+    if (error.message?.includes('timeout')) {
+      ElMessage.warning('请求超时')
+    } else {
+      ElMessage.error('流式请求失败，请检查网络或后端服务')
+    }
+  } finally {
+    loading.value = false
+  }
 }
 
 // 清空对话

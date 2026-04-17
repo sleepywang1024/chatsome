@@ -2,9 +2,9 @@ from datetime import datetime
 from sqlalchemy import create_engine, select, update, func
 from sqlmodel import SQLModel, Session
 from app.models import User, Chat, ChatMessage, MessageSource, ChatStatus
-from app.config import MYSQL_CHAT_SOME_URL
+from app.config import settings
 
-db_engine = create_engine(MYSQL_CHAT_SOME_URL, echo=True)
+db_engine = create_engine(settings.database_url, echo=True)
 
 def create_chat(user_id:int, title:str):
     chat = Chat(title=title, user_id=user_id)

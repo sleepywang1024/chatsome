@@ -1,8 +1,8 @@
 from tavily import TavilyClient
 from langchain.tools import tool
-from app.config import TAVILY_API_KEY
+from app.config import settings
 
-tavily_client = TavilyClient(TAVILY_API_KEY)
+tavily_client = TavilyClient(settings.tavily_api_key)
 
 @tool
 def web_search(query: str) -> str:

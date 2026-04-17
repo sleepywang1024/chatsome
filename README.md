@@ -1,8 +1,8 @@
-# 聊点什么
+# "聊点什么"
 
 ## 项目简介
 
-**聊点什么**是一个基于大模型的问答与聊天项目，目的是用于LLM技术验证，并设计适合AI时代的Agent应用架构方案。当然你也可以用于生产，完全开源免费。
+"**聊点什么**"是一个基于大模型的问答与聊天项目，目的是用于LLM技术验证，并设计适合AI时代的Agent应用架构方案。当然你也可以用于生产，完全开源免费。
 
 ## 产品能力
 
@@ -36,7 +36,34 @@
 
 ## 安装部署
 
-...
+### 后端
+
+- 安装依赖：`pip install -r requirements.txt`
+- 参数设置：参照`.env.example 创建 .env文件并设置正确参数`
+- 创建数据库：`todo`
+- 运行WEB服务：`python -m uvicorn app.main:app --reload`
+- 运行单元测试：`pytest`
+
+### 前端
+
+- [参考WEB README.md](./cs_web/README.md)
+- [vite.config.ts路由修改](./cs_web/vite.config.ts)
+
+```json
+server: {
+    port: 5173,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8000', // 你的 FastAPI 地址
+        changeOrigin: true,
+      },
+    },
+  },
+```
+
+## 其它
+
+由于核心目的是架构设计及技术验证，本项目采取手搓方式而不是vibe coding。当技术架构规范完善后，通过skills规范的形式实现开发自动化。
 
 ## 联系方式
 

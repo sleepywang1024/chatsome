@@ -1,24 +1,43 @@
-import os
 from dotenv import load_dotenv
-from langgraph.checkpoint.mysql.pymysql import PyMySQLSaver
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
 
 load_dotenv()
 
-MYSQL_CHECKPOINT_URL = "mysql+pymysql://root:root@localhost:3306/chatsome_db?charset=utf8mb4"
-MYSQL_CHAT_SOME_URL = os.getenv("MYSQL_CHAT_SOME_URL")
-TAVILY_API_KEY = os.getenv("TAVILY_API_KEY")
+class Settings(BaseSettings):
+    database_url: str = Field(alias="MYSQL_CHAT_SOME_URL")
+    checkpointer_url: str = Field(alias="MYSQL_CHECKPOINT_URL")
+    llm_api_key: str = Field(alias="DEEPSEEK_API_KEY")
+    llm_model: str = Field(default="qwen3-max-2026-01-23")
+    llm_base_url: str = Field(default="https://dashscope.aliyuncs.com/compatible-mode/v1")
+    tavily_api_key:str = Field(alias="TAVILY_API_KEY")
 
-DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+    )
+
+settings = Settings()
+memory_saver = None
+
 
 def init_checkpoint_tables():
     """首次启动时执行，创建 checkpoint 相关表"""
-    with PyMySQLSaver.from_conn_string(MYSQL_CHECKPOINT_URL) as cp:
+    from langgraph.checkpoint.mysql.pymysql import PyMySQLSaver
+    with PyMySQLSaver.from_conn_string(settings.checkpointer_url) as cp:
         cp.setup()
 
 def get_checkpointer():
-    return PyMySQLSaver.from_conn_string(MYSQL_CHECKPOINT_URL)
-
+    # from langgraph.checkpoint.mysql.pymysql import PyMySQLSaver
+    # return PyMySQLSaver.from_conn_string(settings.checkpointer_url)
+    global memory_saver
+    if memory_saver is None:
+        from langgraph.checkpoint.memory import MemorySaver
+        memory_saver = MemorySaver()
+    return memory_saver
 
 
 if __name__ == "__main__":
     init_checkpoint_tables()
+    print(settings)
