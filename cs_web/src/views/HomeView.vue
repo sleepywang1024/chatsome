@@ -28,7 +28,7 @@
 
     <!-- 右侧主聊天区域 -->
     <main class="chat-page">
-      <h2 class="title">来，咱们聊的什么呗~~</h2>
+      <h2 class="title">亲，聊点什么~~</h2>
 
       <!-- 加载历史中的提示 -->
       <div v-if="historyLoading" class="loading-tip">
