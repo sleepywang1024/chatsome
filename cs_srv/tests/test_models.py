@@ -1,9 +1,12 @@
+from itertools import count
+
 import pytest
 from pydantic import ValidationError
 from sqlmodel import Session
 from sqlalchemy import select
 
-from app.database import db_engine, load_chats_of_user, update_chat_by_message, create_chat, delete_chat_logically
+from app.database import db_engine, load_chats_of_user, update_chat_by_message, create_chat, delete_chat_logically, \
+    checkin_user, checkout_user
 from app.models import *
 
 def test_user_session_cache():
@@ -150,3 +153,10 @@ def test_create_delete_update_chat():
     assert ret == 0
 
 
+
+def test_checkin_user():
+    user = User(name="test12345——12345", pwd="123456")
+    checkin_user(user)
+    assert user.id is not None
+    print(user)
+    assert checkout_user(user.name) == 1

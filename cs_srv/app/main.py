@@ -9,10 +9,10 @@ from pydantic import BaseModel
 from starlette.responses import StreamingResponse
 
 from app.database import append_chat_message, load_chat_messages, load_chats_of_user, create_chat, \
-    delete_chat_logically, update_chat_title, update_chat_by_message
+    delete_chat_logically, update_chat_title, update_chat_by_message, checkin_user, load_user
 from app.config import get_checkpointer
 from app.agent import create_chat_agent
-from app.models import MessageSource
+from app.models import MessageSource,User
 
 app = FastAPI(root_path="/api")
 
@@ -25,13 +25,71 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from app.database import db_engine
+from app.models import User
+from app.utils import verify_token, verify_password, create_access_token, get_password_hash
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/")  # 登录接口路径
+
+def get_current_user(token: str = Depends(oauth2_scheme)):
+    print("token is ",token)
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+    payload = verify_token(token)
+    if payload is None:
+        raise credentials_exception
+
+    username: str = payload.get("nm")  # JWT 中存储的用户名
+    if username is None:
+        raise credentials_exception
+
+    # user = load_user(username)
+    # if user is None:
+    #     raise credentials_exception
+    return {"username": username,"user_id":payload.get("id")}
+
+@app.get("/user/current")
+def user_current(current_user: dict = Depends(get_current_user)):
+    return current_user
+
+@app.post("/user/login")
+def login(username:str= Body(...), password:str= Body(...)):
+    user = load_user(username)
+    print("user is ",user)
+
+    if not user or not verify_password(password, user.pwd):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    access_token = create_access_token(data={"nm": user.name,"id": user.id})
+    return {"access_token": access_token,
+            "token_type": "bearer",
+            "user_id":user.id,
+            "username":user.name}
+
 @app.get("/")
 async def root():
     return {"message": "欢迎来到聊点什么！"}
 
 @app.post("/user/checkin")
-async def checkin(user:dict):
-    return None
+async def checkin(username:str= Body(...),password:str= Body(...)):
+    if load_user(username) is not None:
+        raise HTTPException(status_code=400, detail="用户名已存在")
+
+    user = User(name=username, pwd=get_password_hash(password))
+    checkin_user(user)
+    print("user is ",user)
+
+    return login(username=username, password=password)
 
 @app.post("/user/checkout")
 async def checkout(username:str,password:str):
@@ -94,8 +152,6 @@ async def send_chat_message(req: AskRequest):
 
     return {"question":msg,"answer":answer}
 
-memorySaver = MemorySaver()
-
 @app.post("/chat/stream")
 async def stream_chat_message(req: AskRequest):
     content =req.question
@@ -104,7 +160,7 @@ async def stream_chat_message(req: AskRequest):
 
     msg = append_chat_message(content, chat_id, MessageSource.human)
 
-    with memorySaver as checkpointer:
+    with get_checkpointer() as checkpointer:
         agent_executor = create_chat_agent(checkpointer,streaming=True)
         async def event_generator():
             token_list = []
@@ -135,6 +191,7 @@ async def stream_chat_message(req: AskRequest):
         event_generator(),
         media_type="text/event-stream"
     )
+
 
 # 运行异步主函数
 if __name__ == "__main__":

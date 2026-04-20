@@ -5,15 +5,18 @@ from app.config import get_checkpointer, settings
 from app.tools import tools
 
 def create_chat_agent(checkpointer, streaming=False):
-    import httpx
-    proxy_client = httpx.Client(
-        proxy="http://127.0.0.1:8080",
-        verify=False
-    )
-    proxy_async_client = httpx.AsyncClient(
-        proxy="http://127.0.0.1:8080",
-        verify=False
-    )
+    proxy_client = None
+    proxy_async_client = None
+    if settings.localhost_web_proxy_enabled:
+        import httpx
+        proxy_client = httpx.Client(
+            proxy="http://127.0.0.1:8080",
+            verify=False
+        )
+        proxy_async_client = httpx.AsyncClient(
+            proxy="http://127.0.0.1:8080",
+            verify=False
+        )
 
     from langchain_openai import ChatOpenAI
     model = ChatOpenAI(

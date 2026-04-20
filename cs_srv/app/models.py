@@ -7,10 +7,10 @@ from typing import Optional
 
 class UserBase(SQLModel):
     id: Optional[int] = Field(default=None, primary_key=True)
-    name: str = Field(index=True,max_length=32)  # index=True 创建索引
-    email: str = Field(unique=True,max_length=64)  # unique=True 创建唯一约束
-    tel: Optional[int] = Field(default=None)
-    pwd: Optional[str] = Field(default=None)
+    name: str = Field(unique=True,max_length=32)  # index=True 创建索引
+    email: str = Field(default=None,max_length=64)  # unique=True 创建唯一约束
+    tel: Optional[str] = Field(default=None,max_length=12)
+    pwd: Optional[str] = Field(default=None,max_length=256)
     status: int = Field(default=0)
     created_at: Optional[datetime] = Field(default=datetime.now())
     updated_at: Optional[datetime] = Field(default=datetime.now())

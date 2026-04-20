@@ -8,6 +8,10 @@ const http = axios.create({
 // 请求拦截器（后续可以在这里加 token）
 http.interceptors.request.use(
   (config) => {
+    const token = localStorage.getItem('access_token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
     return config
   },
   (error) => {
@@ -20,8 +24,16 @@ http.interceptors.response.use(
   (response) => {
     return response
   },
+
   (error) => {
+    if (error.response && error.response.status === 401) {
+      // Token 过期或无效，跳转到登录页
+      localStorage.removeItem('access_token')
+      // window.location.href = '/login' // 登录页在根路径
+    }
+
     console.error('请求错误：', error.message)
+
     return Promise.reject(error)
   },
 )

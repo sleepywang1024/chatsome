@@ -58,3 +58,15 @@ export function deleteChat(chat_id: number) {
 export function updateChatTitle(chat_id: number, title: string) {
   return http.post<Chat>(`/api/chat/update/title`, { chat_id, title })
 }
+
+export function checkin(username: string, password: string) {
+  return http.post(`/api/user/checkin`, { username, password })
+}
+
+export function login(username: string, password: string) {
+  return http.post(`/api/user/login`, { username, password })
+}
+
+export function getUserInfo() {
+  return http.get(`/api/user/current`, {})
+}

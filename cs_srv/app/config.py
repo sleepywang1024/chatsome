@@ -13,8 +13,15 @@ class Settings(BaseSettings):
     llm_base_url: str = Field(default="https://dashscope.aliyuncs.com/compatible-mode/v1")
     tavily_api_key:str = Field(alias="TAVILY_API_KEY")
 
+    localhost_web_proxy_enabled: bool = Field(default=True)
+
+    SECRET_KEY: str = "your-secret-key-here"  # 生产环境应使用环境变量
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30  # token 过期时间
+
+
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file="../.env",
         env_file_encoding="utf-8",
     )
 

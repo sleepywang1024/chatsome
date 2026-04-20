@@ -28,7 +28,30 @@
 
     <!-- 右侧主聊天区域 -->
     <main class="chat-page">
-      <h2 class="title">亲，聊点什么~~</h2>
+      <!-- 顶部用户信息栏 -->
+      <div class="page-header">
+        <h2 class="title">亲，聊点什么~~</h2>
+        <div class="user-profile">
+          <el-dropdown trigger="click" @command="handleUserCommand">
+            <span class="user-name-link">
+              {{ isLoggedIn ? username : '未登录' }}
+              <el-icon class="el-icon--right"><arrow-down /></el-icon>
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <template v-if="isLoggedIn">
+                  <el-dropdown-item command="profile">个人中心</el-dropdown-item>
+                  <el-dropdown-item command="settings">设置</el-dropdown-item>
+                  <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+                </template>
+                <template v-else>
+                  <el-dropdown-item command="login">登录 / 注册</el-dropdown-item>
+                </template>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+      </div>
 
       <!-- 加载历史中的提示 -->
       <div v-if="historyLoading" class="loading-tip">
@@ -82,15 +105,41 @@
         </el-button>
       </div>
     </main>
+
+    <!-- 登录/注册弹窗 -->
+    <el-dialog v-model="showLoginDialog" :title="isRegisterMode ? '用户注册' : '用户登录'" width="400px"
+      :close-on-click-modal="false">
+      <el-form :model="loginForm" label-width="80px">
+        <el-form-item label="用户名">
+          <el-input v-model="loginForm.username" placeholder="请输入用户名" />
+        </el-form-item>
+        <el-form-item label="密码">
+          <el-input v-model="loginForm.password" type="password" placeholder="请输入密码" show-password />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="showLoginDialog = false">取消</el-button>
+          <el-button type="primary" @click="handleAuthSubmit">
+            {{ isRegisterMode ? '注册' : '登录' }}
+          </el-button>
+        </span>
+        <div class="auth-toggle">
+          <el-link type="primary" @click="toggleAuthMode">
+            {{ isRegisterMode ? '已有账号？去登录' : '没有账号？去注册' }}
+          </el-link>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref, nextTick, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Loading, Plus, Expand, Fold } from '@element-plus/icons-vue'
+import { Loading, Plus, Expand, Fold, ArrowDown } from '@element-plus/icons-vue'
 import { marked } from 'marked'
-import { getChatList, getChatMessages, askQuestion, createChat, deleteChat, updateChatTitle, type Chat, type ChatMessage } from '@/api/chat'
+import { getChatList, getChatMessages, askQuestion, createChat, deleteChat, updateChatTitle, type Chat, type ChatMessage, checkin, login, getUserInfo } from '@/api/chat'
 
 // 消息类型定义
 interface Message {
@@ -122,8 +171,18 @@ const activeChatId = ref<number>(1)
 // 侧边栏折叠状态
 const isSidebarCollapsed = ref<boolean>(false)
 
-const user_id = 1 // 模拟用户 ID，实际应用中应从认证系统获取
+// 模拟用户状态 (实际项目中应从 Store 或 Auth 服务获取)
+const isLoggedIn = ref<boolean>(false)
+const username = ref<string>('GuestUser')
+const user_id = ref<number>(1) // 模拟用户 ID
 
+// 登录弹窗控制
+const showLoginDialog = ref<boolean>(false)
+const isRegisterMode = ref<boolean>(false)
+const loginForm = ref({
+  username: '',
+  password: ''
+})
 
 // ─────────────────────────────────────────
 // 工具函数
@@ -238,19 +297,140 @@ function handleChatCommand(command: string, chatId: number): void {
 }
 
 /**
+ * 处理用户菜单命令
+ */
+function handleUserCommand(command: string): void {
+  if (command === 'login') {
+    // 打开登录弹窗
+    showLoginDialog.value = true
+    isRegisterMode.value = false
+    loginForm.value = { username: '', password: '' }
+  } else if (command === 'profile') {
+    ElMessage.info('进入个人中心')
+    // router.push('/profile')
+  } else if (command === 'settings') {
+    ElMessage.info('打开设置')
+    // router.push('/settings')
+  } else if (command === 'logout') {
+    ElMessageBox.confirm('确定要退出登录吗?', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    }).then(() => {
+      isLoggedIn.value = false
+      user_id.value = -1
+      username.value = 'GuestUser'
+      chats.value = []
+      activeChatId.value = -1
+      messages.value = []
+      localStorage.removeItem('access_token')
+      ElMessage.success('已退出登录')
+      // 执行退出逻辑，清除 Token 等
+    }).catch(() => { })
+  }
+}
+
+/**
+ * 处理登录/注册提交
+ */
+async function handleAuthSubmit(): Promise<void> {
+  if (!loginForm.value.username || !loginForm.value.password) {
+    ElMessage.warning('请输入用户名和密码')
+    return
+  }
+
+  let res;
+  if (isRegisterMode.value) {
+    res = await checkin(loginForm.value.username, loginForm.value.password);
+  } else {
+    res = await login(loginForm.value.username, loginForm.value.password);
+  }
+
+  const userInfo = res.data
+  username.value = userInfo.username
+  user_id.value = userInfo.user_id
+  localStorage.setItem('access_token', userInfo.access_token)
+
+  isLoggedIn.value = true
+  showLoginDialog.value = false
+  ElMessage.success(isRegisterMode.value ? '注册成功' : '登录成功')
+
+  console.log('User logged in:', userInfo, isLoggedIn.value)
+
+  // 重新加载聊天列表
+  getChatList(user_id.value).then(res => {
+    chats.value = res.data
+    if (chats.value.length > 0) {
+      activeChatId.value = (chats.value[0] as Chat).id
+      loadHistoryForChat(activeChatId.value)
+    } else {
+      activeChatId.value = -1
+      messages.value = []
+    }
+  })
+
+}
+
+/**
+ * 切换登录/注册模式
+ */
+function toggleAuthMode(): void {
+  isRegisterMode.value = !isRegisterMode.value
+  loginForm.value = { username: '', password: '' }
+}
+
+/**
  * 组件挂载时自动加载历史记录
  * onMounted 相当于"页面打开时自动执行"
  */
 onMounted(async () => {
-  const list = await getChatList(user_id)
-  chats.value = list.data
-
-  if (chats.value.length > 0) {
-
-    activeChatId.value = (chats.value[0] as Chat).id
-
-    await loadHistoryForChat(activeChatId.value)
+  // 模拟检查登录状态
+  const userInfo = await getUserInfo()
+  if (userInfo) {
+    isLoggedIn.value = true
+    username.value = userInfo.data.username
+    user_id.value = userInfo.data.user_id
+  } else {
+    // If no user info returned, ensure logged out state and show login
+    isLoggedIn.value = false
+    user_id.value = -1
+    username.value = 'GuestUser'
+    // Automatically show login dialog if not logged in on mount
+    showLoginDialog.value = true
+    isRegisterMode.value = false
   }
+  console.log('User logged in:', userInfo, isLoggedIn.value)
+
+  // Only load chat list if logged in, otherwise keep empty or handle gracefully
+  if (isLoggedIn.value) {
+      const list = await getChatList(user_id.value)
+      chats.value = list.data
+
+      if (chats.value.length > 0) {
+        activeChatId.value = (chats.value[0] as Chat).id
+        await loadHistoryForChat(activeChatId.value)
+      } else {
+        activeChatId.value = -1
+        messages.value = []
+      }
+  } else {
+      // Clear chats if not logged in
+      chats.value = []
+      activeChatId.value = -1
+      messages.value = []
+  }
+})
+
+// Watch for logout or login state changes to toggle dialog automatically if needed
+watch(isLoggedIn, (newVal) => {
+    if (!newVal) {
+        // If user logs out, optionally show login dialog immediately or just stay on page with "Not Logged In" state
+        // Depending on requirement: "automatically jump to register/login page". 
+        // Since it's a dialog, we open it.
+        showLoginDialog.value = true
+        isRegisterMode.value = false
+        loginForm.value = { username: '', password: '' }
+    }
 })
 
 // 发送问题 (原有非流式版本，保留以防万一，但建议后续统一)
@@ -262,7 +442,7 @@ async function handleAsk(): Promise<void> {
     // 如果是新聊天，先创建一个聊天记录
     try {
       const title = q.substring(0, 10) + (q.length > 10 ? '...' : '')
-      const res = await createChat(title, user_id)
+      const res = await createChat(title, user_id.value)
       const newChat = res.data
       chats.value.unshift(newChat) // 把新聊天放到列表顶部
       activeChatId.value = newChat.id // 切换到新聊天
@@ -329,8 +509,11 @@ async function handleAskOnStream(): Promise<void> {
   if (currentChatId === -1) {
     try {
       const title = q.substring(0, 10) + (q.length > 10 ? '...' : '')
-      const res = await createChat(title, user_id)
+      const res = await createChat(title, user_id.value)
       const newChat = res.data
+
+      console.log('New chat created:', newChat)
+
       chats.value.unshift(newChat)
       currentChatId = newChat.id
       activeChatId.value = newChat.id
@@ -340,6 +523,8 @@ async function handleAskOnStream(): Promise<void> {
       return
     }
   }
+
+  console.log('currentChatId:', currentChatId)
 
   // 2. 添加用户消息到界面
   messages.value.push({ role: 'user', content: q })
@@ -531,7 +716,6 @@ function clearMessages(): void {
 .chat-page {
   flex: 1;
   max-width: none;
-  /* 移除之前的最大宽度限制，让它占满剩余空间 */
   margin: 0;
   padding: 20px;
   display: flex;
@@ -540,11 +724,40 @@ function clearMessages(): void {
   background-color: #fff;
 }
 
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
 .title {
   font-size: 22px;
   font-weight: bold;
-  margin-bottom: 20px;
   color: #303133;
+  margin: 0;
+}
+
+.user-profile {
+  display: flex;
+  align-items: center;
+}
+
+.user-name-link {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #606266;
+  font-size: 14px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  transition: background-color 0.2s;
+}
+
+.user-name-link:hover {
+  background-color: #f5f7fa;
+  color: #409eff;
 }
 
 .chat-box {
@@ -623,5 +836,10 @@ function clearMessages(): void {
 .action-bar {
   display: flex;
   justify-content: flex-end;
+}
+
+.auth-toggle {
+  margin-top: 10px;
+  text-align: center;
 }
 </style>

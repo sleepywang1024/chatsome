@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import create_engine, select, update, func
+from sqlalchemy import create_engine, select, update,delete, func
 from sqlmodel import SQLModel, Session
 from app.models import User, Chat, ChatMessage, MessageSource, ChatStatus
 from app.config import settings
@@ -76,6 +76,34 @@ def load_chats_of_user(user_id:int):
 
         results = session.exec(statement).scalars().all()
         return results
+
+def checkin_user(user:User):
+    with(Session(db_engine)) as session:
+        session.add(user)
+        session.commit()
+        session.refresh(user)
+        return user
+
+def checkout_user(username:str):
+    with(Session(db_engine)) as session:
+        statement = (
+            delete(User)
+            .where(User.name == username)
+        )
+        ret = session.exec(statement)
+        session.commit()
+        return ret.rowcount
+
+def load_user(user_account: str):
+    with(Session(db_engine)) as session:
+        statement = (
+            select(User)
+            .where((User.name == user_account)
+                   | (User.email == user_account)
+                   | (User.tel == user_account))
+        )
+
+        return session.exec(statement).scalars().first()
 
 if __name__ == "__main__":
     SQLModel.metadata.drop_all(db_engine)
