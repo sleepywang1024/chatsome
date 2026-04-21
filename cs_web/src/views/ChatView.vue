@@ -160,9 +160,14 @@ async function handleAskOnStream(): Promise<void> {
   messages.value.push({ role: 'ai', content: '' })
 
   try {
+    const token = localStorage.getItem('access_token')
+
     const response = await fetch('/api/chat/stream', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
       body: JSON.stringify({
         question: q,
         chat_id: currentChatId,
@@ -250,7 +255,7 @@ watch(
       console.log('Skip loading history for newly created chat')
       return
     }
-    
+
     loadHistoryForChat(newId)
   },
   { immediate: true }

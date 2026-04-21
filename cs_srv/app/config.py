@@ -1,4 +1,5 @@
 from dotenv import load_dotenv
+import os
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field
@@ -6,23 +7,30 @@ from pydantic import Field
 load_dotenv()
 
 class Settings(BaseSettings):
-    database_url: str = Field(alias="MYSQL_CHAT_SOME_URL")
-    checkpointer_url: str = Field(alias="MYSQL_CHECKPOINT_URL")
-    llm_api_key: str = Field(alias="DEEPSEEK_API_KEY")
-    llm_model: str = Field(default="qwen3-max-2026-01-23")
-    llm_base_url: str = Field(default="https://dashscope.aliyuncs.com/compatible-mode/v1")
-    tavily_api_key:str = Field(alias="TAVILY_API_KEY")
+    # 数据库配置
+    DATABASE_URL: str = Field(alias="DATABASE_URL")
+    CHECKPOINTER_URL: str = Field(alias="CHECKPOINTER_URL")
+    
+    # LLM 配置
+    LLM_API_KEY: str = Field(alias="LLM_API_KEY")
+    LLM_MODEL: str = Field(default="qwen3-max-2026-01-23",alias="LLM_MODEL")
+    LLM_BASE_URL: str = Field(default="https://dashscope.aliyuncs.com/compatible-mode/v1" ,alias="LLM_BASE_URL")
 
-    localhost_web_proxy_enabled: bool = Field(default=True)
-
-    SECRET_KEY: str = "your-secret-key-here"  # 生产环境应使用环境变量
-    ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30  # token 过期时间
-
+    # 搜索 API 配置
+    TAVILY_API_KEY: str = Field(alias="TAVILY_API_KEY")
+    
+    # 追踪代理配置
+    TRACE_PROXY_ENABLED: bool = Field(default=True)
+    
+    # JWT 配置
+    SECRET_KEY: str = Field(alias="SECRET_KEY")
+    ALGORITHM: str = Field(default="HS256")
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, alias="ACCESS_TOKEN_EXPIRE_MINUTES")
 
     model_config = SettingsConfigDict(
-        env_file="../.env",
+        env_file=os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"),
         env_file_encoding="utf-8",
+        case_sensitive=True
     )
 
 settings = Settings()
@@ -32,12 +40,12 @@ memory_saver = None
 def init_checkpoint_tables():
     """首次启动时执行，创建 checkpoint 相关表"""
     from langgraph.checkpoint.mysql.pymysql import PyMySQLSaver
-    with PyMySQLSaver.from_conn_string(settings.checkpointer_url) as cp:
+    with PyMySQLSaver.from_conn_string(settings.CHECKPOINTER_URL) as cp:
         cp.setup()
 
 def get_checkpointer():
     # from langgraph.checkpoint.mysql.pymysql import PyMySQLSaver
-    # return PyMySQLSaver.from_conn_string(settings.checkpointer_url)
+    # return PyMySQLSaver.from_conn_string(settings.CHECKPOINTER_URL)
     global memory_saver
     if memory_saver is None:
         from langgraph.checkpoint.memory import MemorySaver

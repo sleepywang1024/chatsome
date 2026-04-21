@@ -60,11 +60,22 @@ export function updateChatTitle(chat_id: number, title: string) {
 }
 
 export function checkin(username: string, password: string) {
-  return http.post(`/api/user/checkin`, { username, password })
+  return http.post(`/api/user/checkin`, {
+    username,
+    password,
+  })
 }
 
 export function login(username: string, password: string) {
-  return http.post(`/api/user/login`, { username, password })
+  const formData = new URLSearchParams()
+  formData.append('username', username)
+  formData.append('password', password)
+
+  return http.post(`/api/user/login`, formData, {
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+  })
 }
 
 export function getUserInfo() {

@@ -2,7 +2,7 @@ from tavily import TavilyClient
 from langchain.tools import tool
 from app.config import settings
 
-tavily_client = TavilyClient(settings.tavily_api_key)
+tavily_client = TavilyClient(settings.TAVILY_API_KEY)
 
 @tool
 def web_search(query: str) -> str:

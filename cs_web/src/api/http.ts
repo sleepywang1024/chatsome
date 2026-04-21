@@ -22,6 +22,10 @@ http.interceptors.request.use(
 // 响应拦截器（统一处理错误）
 http.interceptors.response.use(
   (response) => {
+    // 检查是否有新令牌
+    const newToken = response.headers['x-refresh-token']
+    if (newToken) localStorage.setItem('access_token', newToken)
+
     return response
   },
 

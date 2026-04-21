@@ -7,7 +7,7 @@ from app.tools import tools
 def create_chat_agent(checkpointer, streaming=False):
     proxy_client = None
     proxy_async_client = None
-    if settings.localhost_web_proxy_enabled:
+    if settings.TRACE_PROXY_ENABLED:
         import httpx
         proxy_client = httpx.Client(
             proxy="http://127.0.0.1:8080",
@@ -20,9 +20,9 @@ def create_chat_agent(checkpointer, streaming=False):
 
     from langchain_openai import ChatOpenAI
     model = ChatOpenAI(
-        model=settings.llm_model,
-        api_key= settings.llm_api_key,
-        base_url= settings.llm_base_url,
+        model=settings.LLM_MODEL,
+        api_key= settings.LLM_API_KEY,
+        base_url= settings.LLM_BASE_URL,
         temperature=0.1,
         http_client=proxy_client,  # 关键：传递代理客户端
         http_async_client=proxy_async_client,  # 如果使用异步

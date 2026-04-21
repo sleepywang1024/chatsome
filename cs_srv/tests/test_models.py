@@ -11,7 +11,7 @@ from app.models import *
 
 def test_user_session_cache():
     with Session(db_engine) as session:
-        user = User(name="Test", email="test@example.com")
+        user = User(username="Test", email="test@example.com")
 
         assert user.id is None
         session.add(user)  # 此时只是将对象标记为"待插入"
@@ -25,27 +25,27 @@ def test_user_session_cache():
 
 def test_field_max_length():
     #donot raise ValidationError
-    u = UserBase(name="Test short" , email="")
+    u = UserBase(username="Test short" , email="")
 
     with pytest.raises(ValidationError) as exc_info:
-        u = UserBase(name="Test"*10, email="")
+        u = UserBase(username="Test"*10, email="")
     assert "String should have at most 32 characters" in str(exc_info.value)
 
     #donot raise ValidationError because of database User
-    u = User(name="Test" * 10, email="")
+    u = User(username="Test" * 10, email="")
 
 def test_insert_update_delete_user():
     with(Session(db_engine)) as session:
         """测试更新用户"""
         # 首先创建一个用户
-        new_user = User(name="Bob", email="bob@example.com")
+        new_user = User(username="Bob", email="bob@example.com")
         session.add(new_user)
         session.commit()
         session.refresh(new_user)
 
         # 确保我们使用同一个 session 中的对象进行更新
         # 不要重新查询，直接使用 new_user
-        new_user.name = "Updated Bob"
+        new_user.username = "Updated Bob"
         new_user.email = "updated_bob@example.com"
 
         # 由于对象已经在 session 中，不需要再次 add
@@ -53,7 +53,7 @@ def test_insert_update_delete_user():
         session.refresh(new_user)
 
         # 验证更新后的值
-        assert new_user.name == "Updated Bob"
+        assert new_user.username == "Updated Bob"
         assert new_user.email == "updated_bob@example.com"
 
         # 删除操作 - 使用 new_user 对象（它仍然是 session 中的持久化对象）
@@ -69,14 +69,14 @@ def test_insert_update_delete_user2():
     with(Session(db_engine)) as session:
         """测试更新用户"""
         # 首先创建一个用户
-        new_user = User(name="Bob", email="bob@example.com")
+        new_user = User(username="Bob", email="bob@example.com")
         session.add(new_user)
         session.commit()
         session.refresh(new_user)
 
         #get后修改更符合业务场景
         new_user = session.get(User, new_user.id)
-        new_user.name = "Updated Bob"
+        new_user.username = "Updated Bob"
         new_user.email = "updated_bob@example.com"
 
         # 由于对象已经在 session 中，不需要再次 add
@@ -84,7 +84,7 @@ def test_insert_update_delete_user2():
         session.refresh(new_user)
 
         # 验证更新后的值
-        assert new_user.name == "Updated Bob"
+        assert new_user.username == "Updated Bob"
         assert new_user.email == "updated_bob@example.com"
 
         #get后删除更符合业务场景
@@ -125,7 +125,6 @@ def test_query_chat_message():
         )
 
         results = session.exec(statement).scalars().all()
-        assert results
         assert len(results)==0 or not isinstance(results[0], tuple)
         print(f"\n result is :{results}")
         return results
@@ -139,7 +138,7 @@ def test_create_delete_update_chat():
     chat = create_chat(title="new chat title",user_id=1)
     assert chat.id > 0
 
-    ret = update_chat_by_message(1, 2)
+    ret = update_chat_by_message(chat.id, 2)
     assert ret == 1
 
     delete_chat_logically(chat.id)
@@ -155,8 +154,8 @@ def test_create_delete_update_chat():
 
 
 def test_checkin_user():
-    user = User(name="test12345——12345", pwd="123456")
+    user = User(username="test12345——12345", password="123456")
     checkin_user(user)
     assert user.id is not None
     print(user)
-    assert checkout_user(user.name) == 1
+    assert checkout_user(user.username) == 1

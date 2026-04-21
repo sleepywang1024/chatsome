@@ -8,48 +8,24 @@
 
       <el-card class="auth-form-card">
         <h2 class="form-title">{{ isRegisterMode ? '用户注册' : '欢迎回来' }}</h2>
-        
+
         <el-form :model="authForm" label-width="0" class="auth-form">
           <el-form-item>
-            <el-input 
-              v-model="authForm.username" 
-              placeholder="用户名" 
-              size="large"
-              prefix-icon="User"
-            />
+            <el-input v-model="authForm.username" placeholder="用户名" size="large" prefix-icon="User" />
           </el-form-item>
-          
+
           <el-form-item>
-            <el-input 
-              v-model="authForm.password" 
-              type="password" 
-              placeholder="密码" 
-              size="large"
-              prefix-icon="Lock"
-              show-password
-              @keyup.enter="handleAuthSubmit"
-            />
+            <el-input v-model="authForm.password" type="password" placeholder="密码" size="large" prefix-icon="Lock"
+              show-password @keyup.enter="handleAuthSubmit" />
           </el-form-item>
 
           <el-form-item v-if="isRegisterMode">
-            <el-input 
-              v-model="authForm.confirmPassword" 
-              type="password" 
-              placeholder="确认密码" 
-              size="large"
-              prefix-icon="Lock"
-              show-password
-            />
+            <el-input v-model="authForm.confirmPassword" type="password" placeholder="确认密码" size="large"
+              prefix-icon="Lock" show-password />
           </el-form-item>
 
           <el-form-item>
-            <el-button 
-              type="primary" 
-              size="large" 
-              class="auth-btn"
-              :loading="loading"
-              @click="handleAuthSubmit"
-            >
+            <el-button type="primary" size="large" class="auth-btn" :loading="loading" @click="handleAuthSubmit">
               {{ isRegisterMode ? '注册' : '登录' }}
             </el-button>
           </el-form-item>
@@ -70,8 +46,8 @@
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Lock } from '@element-plus/icons-vue'
 import { login, checkin } from '@/api/chat'
+import type { AxiosError } from 'axios'
 
 const router = useRouter()
 
@@ -103,12 +79,25 @@ async function handleAuthSubmit(): Promise<void> {
 
     const userInfo = res.data
     localStorage.setItem('access_token', userInfo.access_token)
-    
+
     ElMessage.success(isRegisterMode.value ? '注册成功' : '登录成功')
     router.push('/chat')
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('Auth error:', error)
-    ElMessage.error('操作失败，请重试')
+    
+    // 提取后端返回的错误信息
+    let errorMessage = '操作失败，请重试'
+    
+    const axiosError = error as AxiosError<{ detail?: string; message?: string }>
+    
+    if (axiosError.response && axiosError.response.data) {
+      // FastAPI HTTPException 返回格式: { detail: "错误信息" }
+      errorMessage = axiosError.response.data.detail || axiosError.response.data.message || errorMessage
+    } else if (axiosError.message) {
+      errorMessage = axiosError.message
+    }
+    
+    ElMessage.error(errorMessage)
   } finally {
     loading.value = false
   }

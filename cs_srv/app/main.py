@@ -1,9 +1,7 @@
 import json
-
 from fastapi import FastAPI,Body
 from fastapi.middleware.cors import CORSMiddleware
 from langchain_core.messages import AIMessageChunk
-from langgraph.checkpoint.memory import MemorySaver
 from pydantic import BaseModel
 
 from starlette.responses import StreamingResponse
@@ -25,19 +23,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Response
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from app.database import db_engine
 from app.models import User
 from app.utils import verify_token, verify_password, create_access_token, get_password_hash
+from datetime import datetime, timedelta
+from app.config import settings
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/")  # 登录接口路径
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth")  # 登录接口路径
 
-def get_current_user(token: str = Depends(oauth2_scheme)):
+def get_current_user(token: str = Depends(oauth2_scheme), response: Response = None):
     print("token is ",token)
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
+        detail="请先登录",
         headers={"WWW-Authenticate": "Bearer"},
     )
 
@@ -45,36 +45,49 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
     if payload is None:
         raise credentials_exception
 
-    username: str = payload.get("nm")  # JWT 中存储的用户名
+    username: str = payload.get("sub")  # JWT 中存储的用户名
     if username is None:
         raise credentials_exception
 
-    # user = load_user(username)
-    # if user is None:
-    #     raise credentials_exception
-    return {"username": username,"user_id":payload.get("id")}
+    user = load_user(username)
+    if user is None:
+        raise credentials_exception
+
+    # 自动续约逻辑：当令牌剩余时间少于过期时间的一半时，生成新令牌
+    if response:
+        exp = payload.get("exp")
+        if exp:
+            current_time = datetime.utcnow().timestamp()
+            time_remaining = exp - current_time
+            half_expire_time = settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60 / 2
+            
+            # 如果剩余时间少于过期时间的一半，生成新令牌
+            if time_remaining < half_expire_time:
+                new_token = create_access_token(data={"sub": username, "id": user.id})
+                # 通过响应头返回新令牌
+                response.headers["X-Refresh-Token"] = new_token
+
+    return {"username": username,"user_id":user.id}
 
 @app.get("/user/current")
 def user_current(current_user: dict = Depends(get_current_user)):
     return current_user
 
 @app.post("/user/login")
-def login(username:str= Body(...), password:str= Body(...)):
-    user = load_user(username)
-    print("user is ",user)
-
-    if not user or not verify_password(password, user.pwd):
+def login(form_data: OAuth2PasswordRequestForm= Depends()):
+    user = load_user(form_data.username)
+    if not user or not verify_password(form_data.password, user.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
+            detail="用户名或密码错误",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    access_token = create_access_token(data={"nm": user.name,"id": user.id})
+    access_token = create_access_token(data={"sub": user.username, "id": user.id})
     return {"access_token": access_token,
             "token_type": "bearer",
             "user_id":user.id,
-            "username":user.name}
+            "username":user.username}
 
 @app.get("/")
 async def root():
@@ -85,7 +98,7 @@ async def checkin(username:str= Body(...),password:str= Body(...)):
     if load_user(username) is not None:
         raise HTTPException(status_code=400, detail="用户名已存在")
 
-    user = User(name=username, pwd=get_password_hash(password))
+    user = User(username=username, password=get_password_hash(password))
     checkin_user(user)
     print("user is ",user)
 
@@ -112,11 +125,20 @@ async def chats_of_user(user_id:int):
     return load_chats_of_user(user_id)
 
 @app.post("/chat/create")
-async def chat_create(title:str= Body(...), user_id:int= Body(...)):
+async def chat_create(title:str= Body(...), user_id:int= Body(...),
+    current_user: dict = Depends(get_current_user)):
+
+    if user_id != current_user["user_id"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权创建其他用户的聊天",
+        )
+
     return create_chat(title=title, user_id=user_id)
 
 @app.post("/chat/update/title")
-async def chat_update_title(title:str= Body(...), chat_id:int= Body(...)):
+async def chat_update_title(title:str= Body(...), chat_id:int= Body(...),
+    current_user: dict = Depends(get_current_user)):
     return update_chat_title(title=title, chat_id=chat_id)
 
 @app.post("/chat/delete/{chat_id}")
@@ -128,7 +150,8 @@ class AskRequest(BaseModel):
     chat_id: int = 0
 
 @app.post("/ask")
-async def send_chat_message(req: AskRequest):
+async def send_chat_message(req: AskRequest,
+    current_user: dict = Depends(get_current_user)):
     msg = append_chat_message(req.question, req.chat_id, MessageSource.human)
     update_chat_by_message(req.chat_id)
 
@@ -153,7 +176,7 @@ async def send_chat_message(req: AskRequest):
     return {"question":msg,"answer":answer}
 
 @app.post("/chat/stream")
-async def stream_chat_message(req: AskRequest):
+async def stream_chat_message(req: AskRequest,current_user: dict = Depends(get_current_user)):
     content =req.question
     chat_id =req.chat_id
     print(f"content and chat_id is :{content} {chat_id}")

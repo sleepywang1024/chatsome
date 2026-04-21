@@ -4,7 +4,7 @@ from sqlmodel import SQLModel, Session
 from app.models import User, Chat, ChatMessage, MessageSource, ChatStatus
 from app.config import settings
 
-db_engine = create_engine(settings.database_url, echo=True)
+db_engine = create_engine(settings.DATABASE_URL, echo=True)
 
 def create_chat(user_id:int, title:str):
     chat = Chat(title=title, user_id=user_id)
@@ -30,7 +30,7 @@ def update_chat_title(chat_id:int,title:str):
     return chat
 
 
-def update_chat_by_message(chat_id:int, message_count:int = 2):
+def   update_chat_by_message(chat_id:int, message_count:int = 2):
     with(Session(db_engine)) as session:
         statement = (
             update(Chat)
@@ -88,7 +88,7 @@ def checkout_user(username:str):
     with(Session(db_engine)) as session:
         statement = (
             delete(User)
-            .where(User.name == username)
+            .where(User.username == username)
         )
         ret = session.exec(statement)
         session.commit()
@@ -98,9 +98,9 @@ def load_user(user_account: str):
     with(Session(db_engine)) as session:
         statement = (
             select(User)
-            .where((User.name == user_account)
+            .where((User.username == user_account)
                    | (User.email == user_account)
-                   | (User.tel == user_account))
+                   | (User.phone == user_account))
         )
 
         return session.exec(statement).scalars().first()
