@@ -159,6 +159,7 @@ async def stream_chat_message(req: AskRequest):
     print(f"content and chat_id is :{content} {chat_id}")
 
     msg = append_chat_message(content, chat_id, MessageSource.human)
+    update_chat_by_message(chat_id)
 
     with get_checkpointer() as checkpointer:
         agent_executor = create_chat_agent(checkpointer,streaming=True)
