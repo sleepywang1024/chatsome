@@ -44,7 +44,7 @@
 
 - 安装依赖：`pip install -r requirements.txt`
 - 参数设置：参照`.env.example 创建 .env文件并设置正确参数`
-- 创建数据库：`todo`
+- 创建数据库：执行 python app/database.py
 - 运行WEB服务：`python -m uvicorn app.main:app --reload`
 - 运行单元测试：`pytest`
 
