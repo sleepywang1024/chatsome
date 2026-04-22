@@ -6,8 +6,7 @@ from pydantic import BaseModel
 
 from starlette.responses import StreamingResponse
 
-from app.database import append_chat_message, load_chat_messages, load_chats_of_user, create_chat, \
-    delete_chat_logically, update_chat_title, update_chat_by_message, checkin_user, load_user
+from app.database import db_service
 from app.config import get_checkpointer
 from app.agent import create_chat_agent
 from app.models import MessageSource,User
@@ -49,7 +48,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), response: Response = N
     if username is None:
         raise credentials_exception
 
-    user = load_user(username)
+    user = db_service.load_user(username)
     if user is None:
         raise credentials_exception
 
@@ -75,8 +74,11 @@ def user_current(current_user: dict = Depends(get_current_user)):
 
 @app.post("/user/login")
 def login(form_data: OAuth2PasswordRequestForm= Depends()):
-    user = load_user(form_data.username)
-    if not user or not verify_password(form_data.password, user.password):
+    return login(form_data.username, form_data.password)
+
+def login(username:str,password:str):
+    user = db_service.load_user(username)
+    if not user or not verify_password(password, user.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="用户名或密码错误",
@@ -95,11 +97,11 @@ async def root():
 
 @app.post("/user/checkin")
 async def checkin(username:str= Body(...),password:str= Body(...)):
-    if load_user(username) is not None:
+    if db_service.load_user(username) is not None:
         raise HTTPException(status_code=400, detail="用户名已存在")
 
     user = User(username=username, password=get_password_hash(password))
-    checkin_user(user)
+    db_service.checkin_user(user)
     print("user is ",user)
 
     return login(username=username, password=password)
@@ -118,11 +120,11 @@ async def setting():
 
 @app.get("/chat/{chat_id}")
 async def read_chat(chat_id:int):
-    return load_chat_messages(chat_id)
+    return db_service.load_chat_messages(chat_id)
 
 @app.get("/chat/user/{user_id}")
 async def chats_of_user(user_id:int):
-    return load_chats_of_user(user_id)
+    return db_service.load_chats_of_user(user_id)
 
 @app.post("/chat/create")
 async def chat_create(title:str= Body(...), user_id:int= Body(...),
@@ -134,16 +136,16 @@ async def chat_create(title:str= Body(...), user_id:int= Body(...),
             detail="无权创建其他用户的聊天",
         )
 
-    return create_chat(title=title, user_id=user_id)
+    return db_service.create_chat(user_id=user_id, title=title)
 
 @app.post("/chat/update/title")
 async def chat_update_title(title:str= Body(...), chat_id:int= Body(...),
     current_user: dict = Depends(get_current_user)):
-    return update_chat_title(title=title, chat_id=chat_id)
+    return db_service.update_chat_title(chat_id=chat_id, title=title)
 
 @app.post("/chat/delete/{chat_id}")
 async def chat_delete(chat_id:int):
-    return delete_chat_logically(chat_id)
+    return db_service.delete_chat_logically(chat_id)
 
 class AskRequest(BaseModel):
     question: str
@@ -152,8 +154,8 @@ class AskRequest(BaseModel):
 @app.post("/ask")
 async def send_chat_message(req: AskRequest,
     current_user: dict = Depends(get_current_user)):
-    msg = append_chat_message(req.question, req.chat_id, MessageSource.human)
-    update_chat_by_message(req.chat_id)
+    msg = db_service.append_chat_message(req.question, req.chat_id, MessageSource.human)
+    db_service.update_chat_by_message(req.chat_id)
 
     with get_checkpointer() as checkpointer:
         agent = create_chat_agent(checkpointer)
@@ -171,7 +173,7 @@ async def send_chat_message(req: AskRequest,
 
         answer = response["messages"][-1].content
 
-    append_chat_message(answer, req.chat_id, MessageSource.assistant)
+    db_service.append_chat_message(answer, req.chat_id, MessageSource.assistant)
 
     return {"question":msg,"answer":answer}
 
@@ -181,8 +183,8 @@ async def stream_chat_message(req: AskRequest,current_user: dict = Depends(get_c
     chat_id =req.chat_id
     print(f"content and chat_id is :{content} {chat_id}")
 
-    msg = append_chat_message(content, chat_id, MessageSource.human)
-    update_chat_by_message(chat_id)
+    msg = db_service.append_chat_message(content, chat_id, MessageSource.human)
+    db_service.update_chat_by_message(chat_id)
 
     with get_checkpointer() as checkpointer:
         agent_executor = create_chat_agent(checkpointer,streaming=True)
@@ -209,7 +211,7 @@ async def stream_chat_message(req: AskRequest,current_user: dict = Depends(get_c
                 yield f"data: {json.dumps(delta, ensure_ascii=False)}\n\n"
 
             yield "data: [DONE]\n\n"
-            append_chat_message("".join(token_list), chat_id, MessageSource.assistant)
+            db_service.append_chat_message("".join(token_list), chat_id, MessageSource.assistant)
 
     return StreamingResponse(
         event_generator(),

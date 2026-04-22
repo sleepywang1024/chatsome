@@ -2,11 +2,11 @@ from itertools import count
 
 import pytest
 from pydantic import ValidationError
-from sqlmodel import Session
+from sqlmodel import Session,text
 from sqlalchemy import select
 
-from app.database import db_engine, load_chats_of_user, update_chat_by_message, create_chat, delete_chat_logically, \
-    checkin_user, checkout_user
+from app.SQLService import with_transaction
+from app.database import db_engine, db_service, ChatDBService
 from app.models import *
 
 def test_user_session_cache():
@@ -130,32 +130,56 @@ def test_query_chat_message():
         return results
 
 def test_chats_of_user():
-    results = load_chats_of_user(1)
+    results = db_service.load_chats_of_user(1)
     assert len(results)==0 or not isinstance(results[0], tuple)
     return results
 
 def test_create_delete_update_chat():
-    chat = create_chat(title="new chat title",user_id=1)
+    chat = db_service.create_chat(title="new chat title",user_id=1)
     assert chat.id > 0
 
-    ret = update_chat_by_message(chat.id, 2)
+    ret = db_service.update_chat_by_message(chat.id, 2)
     assert ret == 1
 
-    delete_chat_logically(chat.id)
+    db_service.delete_chat_logically(chat.id)
 
     with(Session(db_engine)) as session:
         chat = session.get(Chat, chat.id)
         session.delete(chat)
         session.commit()
 
-    ret = update_chat_by_message(chat.id, 2)
+    ret = db_service.update_chat_by_message(chat.id, 2)
     assert ret == 0
-
 
 
 def test_checkin_user():
     user = User(username="test12345——12345", password="123456")
-    checkin_user(user)
+    user = db_service.checkin_user(user)
     assert user.id is not None
     print(user)
-    assert checkout_user(user.username) == 1
+    assert db_service.checkout_user(user.username) == 1
+
+def test_select_sql():
+    with Session(db_engine) as session:
+        all = session.exec(text('select * from user where id = :id'), params={"id": 1}).all()
+        assert all is not None
+        print(all)
+
+def test_with_transaction():
+    chat = db_service.create_chat(user_id=1,title="test chat")
+    print("create chat:",chat)
+    db_service.update_chat_title(chat_id=chat.id, title=chat.title + "_new")
+    chat = db_service.delete_chat(chat_id=chat.id)
+    print("delete chat:",chat)
+
+def test_with_transaction2():
+    class TestDBService(ChatDBService):
+
+        @with_transaction
+        def deal_chat(self,user_id:int, title:str) ->Chat|None:
+            chat = self.create_chat(user_id=user_id,title=title);
+            self.update_chat_title(chat_id=chat.id,title=title+"_new")
+            return self.delete_chat(chat_id=chat.id);
+
+    db_service = TestDBService(db_engine)
+    chat = db_service.deal_chat(user_id=1,title="test chat")
