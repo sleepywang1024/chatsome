@@ -2,10 +2,10 @@ import threading
 from typing import Callable
 from sqlalchemy import Engine
 from sqlmodel import SQLModel, Session
-# import logging
+import logging
 import functools
-# logging.basicConfig(level=logging.INFO)
-# logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
+
 _thread_local_session_ = threading.local()
 
 def _create_session_context(func, auto_commit=True):
@@ -22,7 +22,7 @@ def _create_session_context(func, auto_commit=True):
         _thread_local_session_.session = session
 
         with session:
-            print(f"start session context: {func.__name__}")
+            logger.debug(f"start session context: {func.__name__}")
             try:
                 result = func(self, *args, **kwargs)
 
@@ -38,11 +38,11 @@ def _create_session_context(func, auto_commit=True):
             except Exception as e:
                 if auto_commit:
                     session.rollback()
-                    print(f"rollback transaction: {func.__name__}, error: {e}")
+                    logger.debug(f"rollback transaction: {func.__name__}, error: {e}")
                 raise e
             finally:
                 delattr(_thread_local_session_, 'session')
-                print(f"end session context: {func.__name__}")
+                logger.debug(f"end session context: {func.__name__}")
     return wrapper
 
 def with_transaction(func: Callable) -> Callable:

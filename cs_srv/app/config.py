@@ -1,3 +1,5 @@
+import sys
+
 from dotenv import load_dotenv
 import os
 
@@ -52,6 +54,14 @@ def get_checkpointer():
         memory_saver = MemorySaver()
     return memory_saver
 
+
+import logging
+logging.basicConfig(level=logging.DEBUG,
+                    format='%(asctime)s %(levelname)s %(name)s %(message)s',
+                    handlers=[
+                        # logging.FileHandler('./app.log', encoding='utf-8'),
+                        logging.StreamHandler(sys.stdout)
+                    ],  force=True)
 
 if __name__ == "__main__":
     init_checkpoint_tables()

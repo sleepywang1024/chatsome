@@ -107,8 +107,8 @@ async def checkin(username:str= Body(...),password:str= Body(...)):
     return login(username=username, password=password)
 
 @app.post("/user/checkout")
-async def checkout(username:str,password:str):
-    return None
+async def checkout(current_user: dict = Depends(get_current_user)):
+    return db_service.checkout_user(user_account=current_user["username"])
 
 @app.post("/user/logout")
 async def logout(usertoken:str):
@@ -219,30 +219,16 @@ async def stream_chat_message(req: AskRequest,current_user: dict = Depends(get_c
     )
 
 
-# 运行异步主函数
 if __name__ == "__main__":
-    import asyncio
-    async def main():
-        # result = await send_chat_message("hello，你是谁啊")
-        # print(result)
-
-        with get_checkpointer() as checkpointer:
-            agent = create_chat_agent(checkpointer, streaming=True)
-            # 使用流式输出时必须指定thread_id
-            config = {"configurable": {"thread_id": "your_thread_id"}}
-
-            async for chunk in agent.astream(
-                    {"messages": [{"role": "user", "content": "北京有什么好玩的地方？先进行web search再回答"}]},
-                    config=config,
-                    version="v2",
-                    stream_mode="messages"
-            ):
-                msg,*rest = chunk["data"]
-                if isinstance(msg, AIMessageChunk) and len(msg.tool_calls) == 0:
-                    print("AIMessageChunk",type(chunk),chunk,"\r\n")
-                else:
-                    print("NOAIMessageChunk",type(chunk),chunk,"\r\n")
-                    ...
-
-
-    asyncio.run(main())
+    # import asyncio
+    # async def main():
+    #     result = await send_chat_message("hello，你是谁啊")
+    #     print(result)
+    # asyncio.run(main())
+    import uvicorn
+    uvicorn.run(
+        "app.main:app",
+        host="localhost",
+        port=8000,
+        reload=True,
+    )
