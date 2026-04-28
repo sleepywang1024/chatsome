@@ -72,10 +72,6 @@ def get_current_user(token: str = Depends(oauth2_scheme), response: Response = N
 def user_current(current_user: dict = Depends(get_current_user)):
     return current_user
 
-@app.post("/user/login")
-def login(form_data: OAuth2PasswordRequestForm= Depends()):
-    return login(form_data.username, form_data.password)
-
 def login(username:str,password:str):
     user = db_service.load_user(username)
     if not user or not verify_password(password, user.password):
@@ -90,6 +86,10 @@ def login(username:str,password:str):
             "token_type": "bearer",
             "user_id":user.id,
             "username":user.username}
+
+@app.post("/user/login")
+def login_route(form_data: OAuth2PasswordRequestForm= Depends()):
+    return login(form_data.username, form_data.password)
 
 @app.get("/")
 async def root():
